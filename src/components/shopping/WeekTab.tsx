@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/format";
 import {
   SHOP_CATEGORIES, parsePrice, priceToText, progressColors, shortDate, shopCat, stockStatus,
   type NewListItem, type ShoppingItem, type ShoppingList, type ShoppingListItem,
 } from "@/lib/shopping";
 import ItemFormModal from "./ItemFormModal";
-import { Check, PauseCircle, Plus, SkipForward, Trash2, X } from "lucide-react";
+import { Check, MoreVertical, PauseCircle, Plus, SkipForward, Trash2, X } from "lucide-react";
 
 interface Props {
   list: ShoppingList | null;
@@ -35,7 +35,19 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
   onSkip: Props["onSkipItem"]; onPause: Props["onPauseItem"];
 }) {
   const [text, setText] = useState(priceToText(item.price));
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setText(priceToText(item.price)); }, [item.price]);
+
+  // fecha o menu ao tocar fora (não dá para usar uma camada "fixed": o glass-card tem backdrop-filter)
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menu]);
 
   function toggle() {
     if (locked) return;
@@ -55,7 +67,8 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
   }
 
   return (
-    <div className="flex items-center gap-3 py-2.5 border-b border-white/[0.08] last:border-0">
+    <div className="py-2.5 border-b border-white/[0.08] last:border-0">
+    <div className="flex items-center gap-3">
       <button type="button" onClick={toggle} disabled={locked} aria-label="Marcar como comprado"
         className={`w-[22px] h-[22px] rounded-[7px] border-[1.5px] flex items-center justify-center shrink-0 ${
           item.checked ? "bg-[#6366F1] border-[#6366F1]" : "border-white/25"}`}>
@@ -66,26 +79,44 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
         <p className="text-[11px] text-white/40">
           {item.qty}{item.estimated_price > 0 && ` · est. ${formatCurrency(item.estimated_price)}`}
         </p>
-        {item.hint && !item.checked && <p className="text-[11px] text-yellow-400/90">{item.hint}</p>}
       </div>
       <input type="text" inputMode="decimal" value={text} disabled={locked}
         onChange={(e) => setText(e.target.value)} onBlur={commitPrice}
         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
         placeholder={priceToText(item.estimated_price) || "0,00"}
-        className="glass-input w-[84px] px-2 py-1.5 text-sm text-right text-white disabled:opacity-60" />
-      {/* Só itens fixos ainda não comprados podem ser pulados ou pausados */}
-      {!locked && item.item_id && !item.checked && (
-        <>
-          <button onClick={() => onSkip(item.id)} aria-label="Pular para a próxima semana" title="Pular: volta na próxima semana"
-            className="p-1 text-white/25 hover:text-amber-300"><SkipForward size={14} /></button>
-          <button onClick={() => onPause(item.id)} aria-label="Pausar item" title="Pausar: não sugerir mais"
-            className="p-1 text-white/25 hover:text-sky-300"><PauseCircle size={14} /></button>
-        </>
-      )}
+        className="glass-input w-[76px] px-2 py-1.5 text-sm text-right text-white disabled:opacity-60" />
+      {/* Um único menu: no celular três ícones apertavam o nome do item */}
       {!locked && (
-        <button onClick={() => onRemove(item.id)} aria-label="Remover item" title="Remover só desta lista"
-          className="p-1 text-white/25 hover:text-red-400"><Trash2 size={14} /></button>
+        <div ref={menuRef} className="relative shrink-0">
+          <button type="button" onClick={() => setMenu((v) => !v)} aria-label="Mais ações"
+            className="p-1.5 text-white/40 hover:text-white"><MoreVertical size={16} /></button>
+          {menu && (
+            <>
+              <div className="absolute right-0 top-full mt-1 z-40 glass w-60 p-1.5 space-y-0.5" style={{ background: "rgba(22,33,62,.97)" }}>
+                {/* Só itens fixos ainda não comprados podem ser pulados ou pausados */}
+                {item.item_id && !item.checked && (
+                  <>
+                    <button type="button" onClick={() => { setMenu(false); onSkip(item.id); }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left hover:bg-white/10">
+                      <SkipForward size={14} className="shrink-0 text-amber-300" /> Pular · volta na próxima semana
+                    </button>
+                    <button type="button" onClick={() => { setMenu(false); onPause(item.id); }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left hover:bg-white/10">
+                      <PauseCircle size={14} className="shrink-0 text-sky-300" /> Pausar · não sugerir mais
+                    </button>
+                  </>
+                )}
+                <button type="button" onClick={() => { setMenu(false); onRemove(item.id); }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left text-red-400 hover:bg-white/10">
+                  <Trash2 size={14} className="shrink-0" /> Remover só desta lista
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       )}
+    </div>
+    {item.hint && !item.checked && <p className="text-[11px] text-yellow-400/90 mt-1 pl-[34px]">{item.hint}</p>}
     </div>
   );
 }
