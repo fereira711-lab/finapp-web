@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import { updateWalletBalance } from "@/lib/wallet";
 import { categoryKey } from "@/lib/useCategories";
 import {
-  DEFAULT_BUDGET, addDays, daysBetween, mondayOf, shopCat, shortDate, stockStatus, todayStr,
+  DEFAULT_BUDGET, SKIP_PATTERN_DAYS, SKIP_PATTERN_MIN, addDays, daysBetween, durationAfterSkips, isSuppressed,
+  mondayOf, shopCat, shortDate, stockStatus, todayStr,
   type NewListItem, type ShoppingItem, type ShoppingList, type ShoppingListItem,
 } from "@/lib/shopping";
 import AppShell from "@/components/AppShell";
@@ -36,6 +37,8 @@ export default function ShoppingPage() {
   const [toast, setToast] = useState("");
   const [showVoice, setShowVoice] = useState(false);
   const [voiceText, setVoiceText] = useState("");
+  // pergunta de ajuste de duração, depois de pular o mesmo item "acabando" mais de uma vez
+  const [adjust, setAdjust] = useState<{ itemId: string; name: string; from: number; to: number; skips: number } | null>(null);
 
   // Atalho da Siri: /shopping?voz=frase abre o "Falar" ja interpretando a compra
   useEffect(() => {
@@ -142,6 +145,7 @@ export default function ShoppingPage() {
     // itens com duracao so entram se acabam antes da proxima compra
     const rows = [
       ...fixed.flatMap((f) => {
+        if (isSuppressed(f, weekStart)) return []; // pausado, ou pulado até uma segunda futura
         const st = stockStatus(f, weekStart);
         if (!st.due) return [];
         return [{
@@ -167,10 +171,101 @@ export default function ShoppingPage() {
     if (error) { showToast("Erro ao salvar item"); load(); }
   }
 
+  // Registra a decisão sobre um item fixo (base do aprendizado). Falha aqui nunca atrapalha a ação.
+  async function logEvent(
+    uid: string,
+    row: { item_id: string | null; item_name: string; action: "skip" | "pause" | "resume" | "remove" | "duration_adjusted"; was_due?: boolean },
+  ) {
+    try {
+      const supabase = createClient();
+      await supabase.from("shopping_events").insert({ user_id: uid, week_start: weekStart, ...row });
+    } catch { /* sem a tabela de eventos (migração 013) o app segue funcionando */ }
+  }
+
   async function removeItem(id: string) {
+    const it = items.find((i) => i.id === id);
     setItems((prev) => prev.filter((i) => i.id !== id));
     const supabase = createClient();
     await supabase.from("shopping_list_items").delete().eq("id", id);
+    if (it?.item_id) {
+      const uid = await getUserId();
+      if (uid) logEvent(uid, { item_id: it.item_id, item_name: it.name, action: "remove" });
+    }
+  }
+
+  // "Pular": tira da lista e só volta na próxima segunda. Não muda a duração sozinho:
+  // se o mesmo item "acabando" for pulado de novo (padrão), pergunta antes de ajustar.
+  async function skipItem(id: string) {
+    const it = items.find((i) => i.id === id);
+    if (!it?.item_id) return;
+    const f = fixed.find((x) => x.id === it.item_id);
+    const uid = await getUserId();
+    if (!uid) return;
+    const supabase = createClient();
+    const wasDue = !!(f?.duration_days && f.last_bought_at && stockStatus(f, weekStart).due);
+
+    const { error } = await supabase.from("shopping_items")
+      .update({ snoozed_until: addDays(weekStart, 7) }).eq("id", it.item_id);
+    if (error) { showToast("Não foi possível pular (falta aplicar a migração 013 no Supabase)"); return; }
+    setItems((prev) => prev.filter((i) => i.id !== id));
+    await supabase.from("shopping_list_items").delete().eq("id", id);
+    await logEvent(uid, { item_id: it.item_id, item_name: it.name, action: "skip", was_due: wasDue });
+    showToast(`${it.name} volta na próxima semana`);
+
+    if (wasDue && f?.duration_days && f.last_bought_at) {
+      const since = addDays(todayStr(), -SKIP_PATTERN_DAYS);
+      const { data: ev } = await supabase.from("shopping_events").select("id")
+        .eq("user_id", uid).eq("item_id", it.item_id).eq("action", "skip").eq("was_due", true).gte("created_at", since);
+      const skips = (ev || []).length;
+      if (skips >= SKIP_PATTERN_MIN) {
+        const to = durationAfterSkips(f.duration_days, f.last_bought_at, weekStart);
+        if (to !== f.duration_days) setAdjust({ itemId: f.id, name: f.name, from: f.duration_days, to, skips });
+      }
+    }
+    window.dispatchEvent(new Event("finapp:stock-changed"));
+    load();
+  }
+
+  // "Pausar": o item deixa de ser sugerido até você retomar em Itens fixos.
+  async function pauseItem(id: string) {
+    const it = items.find((i) => i.id === id);
+    if (!it?.item_id) return;
+    const uid = await getUserId();
+    if (!uid) return;
+    const supabase = createClient();
+    const { error } = await supabase.from("shopping_items").update({ paused: true }).eq("id", it.item_id);
+    if (error) { showToast("Não foi possível pausar (falta aplicar a migração 013 no Supabase)"); return; }
+    setItems((prev) => prev.filter((i) => i.id !== id));
+    await supabase.from("shopping_list_items").delete().eq("id", id);
+    await logEvent(uid, { item_id: it.item_id, item_name: it.name, action: "pause" });
+    showToast(`${it.name} pausado · retome em Itens fixos`);
+    window.dispatchEvent(new Event("finapp:stock-changed"));
+    load();
+  }
+
+  async function resumeFixed(id: string) {
+    const f = fixed.find((x) => x.id === id);
+    const uid = await getUserId();
+    if (!f || !uid) return;
+    const supabase = createClient();
+    const { error } = await supabase.from("shopping_items").update({ paused: false, snoozed_until: null }).eq("id", id);
+    if (error) { showToast("Não foi possível retomar"); return; }
+    await logEvent(uid, { item_id: id, item_name: f.name, action: "resume" });
+    window.dispatchEvent(new Event("finapp:stock-changed"));
+    load();
+  }
+
+  async function applyAdjust() {
+    if (!adjust) return;
+    const supabase = createClient();
+    const uid = await getUserId();
+    const { error } = await supabase.from("shopping_items").update({ duration_days: adjust.to }).eq("id", adjust.itemId);
+    if (error) { showToast("Não foi possível ajustar a duração"); return; }
+    if (uid) await logEvent(uid, { item_id: adjust.itemId, item_name: adjust.name, action: "duration_adjusted" });
+    showToast(`Duração de ${adjust.name}: ${adjust.from} → ${adjust.to} dias ✓`);
+    setAdjust(null);
+    window.dispatchEvent(new Event("finapp:stock-changed"));
+    load();
   }
 
   const addingAvulso = useRef(false);
@@ -476,13 +571,14 @@ export default function ShoppingPage() {
               hasFixed={fixed.length > 0}
               onGenerate={generateList} onSaveItem={saveItem} onRemoveItem={removeItem}
               onAddAvulso={addAvulso} onBudget={setBudget} onFinish={finish} onNewPurchase={newPurchase}
-              inStock={fixed.filter((f) => f.duration_days && !items.some((i) => i.item_id === f.id))}
+              onSkipItem={skipItem} onPauseItem={pauseItem}
+              inStock={fixed.filter((f) => f.duration_days && !isSuppressed(f, weekStart) && !items.some((i) => i.item_id === f.id))}
               weekStartForStock={weekStart} onAddFromStock={addFromStock}
             />
           )}
           {tab === "fixos" && (
             <FixedTab items={fixed} weekStart={weekStart} onSave={saveFixed} onDelete={deleteFixed}
-              onReorder={reorderFixed} onApplyDurations={applyDurations} />
+              onReorder={reorderFixed} onApplyDurations={applyDurations} onResume={resumeFixed} />
           )}
           {tab === "hist" && <HistoryTab history={history} monthCats={monthCats} />}
 
@@ -494,6 +590,22 @@ export default function ShoppingPage() {
               onSaved={() => { showToast("Item marcado como comprado ✓"); load(); }}
               onEntry={() => setShowVoice(false)}
             />
+          )}
+
+          {adjust && (
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setAdjust(null)}>
+              <div className="glass w-full max-w-sm p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+                <h2 className="text-sm font-bold">Ajustar a duração de {adjust.name}?</h2>
+                <p className="text-xs text-white/50">
+                  Você pulou {adjust.name} {adjust.skips} vezes quando ele estava para acabar, então ele deve durar mais do que o cadastrado.
+                </p>
+                <p className="text-sm">{adjust.from} dias → <b>{adjust.to} dias</b></p>
+                <div className="flex gap-3 pt-1">
+                  <button onClick={() => setAdjust(null)} className="glass-btn flex-1 py-2.5 text-sm">Agora não</button>
+                  <button onClick={applyAdjust} className="glass-btn-active flex-1 py-2.5 text-sm font-medium">Ajustar</button>
+                </div>
+              </div>
+            </div>
           )}
 
           {toast && (

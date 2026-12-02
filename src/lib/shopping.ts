@@ -8,6 +8,10 @@ export interface ShoppingItem {
   position: number | null;
   duration_days: number | null;
   last_bought_at: string | null;
+  /** não sugerir mais (migração 013) */
+  paused?: boolean;
+  /** pulado: só volta a ser sugerido a partir desta segunda (migração 013) */
+  snoozed_until?: string | null;
 }
 
 export interface ShoppingList {
@@ -147,6 +151,27 @@ export function stockStatus(
   else if (daysLeft === 0) hint = "Acaba hoje";
   else hint = `Acaba em ${plural(daysLeft, "dia", "dias")}`;
   return { due, hint, runsOut, daysLeft };
+}
+
+/** Item que não deve ser sugerido na lista desta semana: pausado, ou pulado até uma segunda futura. */
+export function isSuppressed(
+  item: Pick<ShoppingItem, "paused" | "snoozed_until">,
+  weekStart: string,
+) {
+  return !!item.paused || (!!item.snoozed_until && item.snoozed_until > weekStart);
+}
+
+/** Quantas vezes pular um item "acabando", dentro desta janela, conta como padrão (e aí o app pergunta). */
+export const SKIP_PATTERN_MIN = 2;
+export const SKIP_PATTERN_DAYS = 56;
+
+/**
+ * Nova duração proposta depois de pular um item que estava para acabar: ele ainda durava até a próxima compra,
+ * então a duração real é maior. Mesma média do aprendizado de compras (70% valor atual + 30% evidência).
+ */
+export function durationAfterSkips(current: number, lastBoughtAt: string, weekStart: string) {
+  const evidence = daysBetween(lastBoughtAt, addDays(weekStart, 7));
+  return Math.min(365, Math.max(current + 1, Math.round(current * 0.7 + evidence * 0.3)));
 }
 
 export function parseDays(text: string): number | null {

@@ -48,6 +48,8 @@ export interface PantryFixed {
   estimated_price: number;
   duration_days: number | null;
   last_bought_at: string | null;
+  paused?: boolean;
+  snoozed_until?: string | null;
 }
 
 /** Lista de Compras da semana aberta na tela. */

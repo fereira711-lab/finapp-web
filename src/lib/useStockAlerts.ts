@@ -36,13 +36,15 @@ export function useStockAlerts() {
       if (!user) { setItems([]); return; }
       const { data } = await supabase
         .from("shopping_items")
-        .select("id, name, duration_days, last_bought_at")
+        .select("id, name, duration_days, last_bought_at, paused, snoozed_until")
         .eq("user_id", user.id)
         .not("duration_days", "is", null)
         .not("last_bought_at", "is", null);
 
       const today = todayStr();
       const alerts = (data || [])
+        // pausado ou pulado até a próxima segunda: não avisa
+        .filter((it) => !it.paused && !(it.snoozed_until && (it.snoozed_until as string) > today))
         .map((it) => ({
           id: it.id as string,
           name: it.name as string,

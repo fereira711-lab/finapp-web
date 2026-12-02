@@ -7,7 +7,7 @@ import {
   type NewListItem, type ShoppingItem, type ShoppingList, type ShoppingListItem,
 } from "@/lib/shopping";
 import ItemFormModal from "./ItemFormModal";
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { Check, PauseCircle, Plus, SkipForward, Trash2, X } from "lucide-react";
 
 interface Props {
   list: ShoppingList | null;
@@ -19,6 +19,8 @@ interface Props {
   onSaveItem: (id: string, patch: { checked?: boolean; price?: number | null }) => void;
   onRemoveItem: (id: string) => void;
   onAddAvulso: (n: NewListItem) => void;
+  onSkipItem: (id: string) => void;
+  onPauseItem: (id: string) => void;
   onBudget: (v: number) => void;
   onFinish: () => Promise<void>;
   onNewPurchase: () => Promise<void>;
@@ -27,9 +29,10 @@ interface Props {
   onAddFromStock: (item: ShoppingItem) => void;
 }
 
-function Row({ item, locked, onSave, onRemove }: {
+function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
   item: ShoppingListItem; locked: boolean;
   onSave: Props["onSaveItem"]; onRemove: Props["onRemoveItem"];
+  onSkip: Props["onSkipItem"]; onPause: Props["onPauseItem"];
 }) {
   const [text, setText] = useState(priceToText(item.price));
   useEffect(() => { setText(priceToText(item.price)); }, [item.price]);
@@ -70,8 +73,17 @@ function Row({ item, locked, onSave, onRemove }: {
         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
         placeholder={priceToText(item.estimated_price) || "0,00"}
         className="glass-input w-[84px] px-2 py-1.5 text-sm text-right text-white disabled:opacity-60" />
+      {/* Só itens fixos ainda não comprados podem ser pulados ou pausados */}
+      {!locked && item.item_id && !item.checked && (
+        <>
+          <button onClick={() => onSkip(item.id)} aria-label="Pular para a próxima semana" title="Pular: volta na próxima semana"
+            className="p-1 text-white/25 hover:text-amber-300"><SkipForward size={14} /></button>
+          <button onClick={() => onPause(item.id)} aria-label="Pausar item" title="Pausar: não sugerir mais"
+            className="p-1 text-white/25 hover:text-sky-300"><PauseCircle size={14} /></button>
+        </>
+      )}
       {!locked && (
-        <button onClick={() => onRemove(item.id)} aria-label="Remover item"
+        <button onClick={() => onRemove(item.id)} aria-label="Remover item" title="Remover só desta lista"
           className="p-1 text-white/25 hover:text-red-400"><Trash2 size={14} /></button>
       )}
     </div>
@@ -80,7 +92,7 @@ function Row({ item, locked, onSave, onRemove }: {
 
 export default function WeekTab({
   list, items, weekStart, isCurrentWeek, hasFixed,
-  onGenerate, onSaveItem, onRemoveItem, onAddAvulso, onBudget, onFinish, onNewPurchase,
+  onGenerate, onSaveItem, onRemoveItem, onAddAvulso, onSkipItem, onPauseItem, onBudget, onFinish, onNewPurchase,
   inStock, weekStartForStock, onAddFromStock,
 }: Props) {
   const [showAdd, setShowAdd] = useState(false);
@@ -178,7 +190,8 @@ export default function WeekTab({
               </div>
               <div className="glass-card px-4 py-1">
                 {items.filter((i) => i.category === k).map((i) => (
-                  <Row key={i.id} item={i} locked={locked} onSave={onSaveItem} onRemove={onRemoveItem} />
+                  <Row key={i.id} item={i} locked={locked} onSave={onSaveItem} onRemove={onRemoveItem}
+                    onSkip={onSkipItem} onPause={onPauseItem} />
                 ))}
               </div>
             </div>

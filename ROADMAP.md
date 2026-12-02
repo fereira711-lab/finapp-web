@@ -25,6 +25,7 @@ Consolidar o `finapp-web` como aplicacao financeira pessoal com boa base documen
 - compras semanais
 - rotina da casa
 - cardapio semanal (pagina `/meals`, migracao 012; em validacao)
+- compras: pular para a proxima semana, pausar item e registro de decisoes (migracao 013; em validacao)
 - registro por voz ou texto
 
 ### Integracoes

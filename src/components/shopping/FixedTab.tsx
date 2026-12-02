@@ -13,7 +13,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { formatCurrency } from "@/lib/format";
 import { shopCat, shortDate, stockStatus, type ShoppingItem } from "@/lib/shopping";
 import ItemFormModal from "./ItemFormModal";
-import { GripVertical, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { GripVertical, Pencil, Play, Plus, Sparkles, Trash2 } from "lucide-react";
 
 interface LearnSuggestion {
   item_id: string; name: string; current: number | null; suggested: number; reason: string;
@@ -26,6 +26,7 @@ interface Props {
   onSave: (data: { name: string; qty: string; category: string; estimated_price: number; duration_days: number | null; last_bought_at: string | null }, id?: string) => void;
   onDelete: (id: string) => void;
   onReorder: (next: ShoppingItem[]) => void;
+  onResume: (id: string) => void;
 }
 
 function SortableRow({ id, children }: { id: string; children: (handle: ReactNode) => ReactNode }) {
@@ -47,7 +48,7 @@ function SortableRow({ id, children }: { id: string; children: (handle: ReactNod
   );
 }
 
-export default function FixedTab({ items, weekStart, onSave, onDelete, onReorder, onApplyDurations }: Props) {
+export default function FixedTab({ items, weekStart, onSave, onDelete, onReorder, onApplyDurations, onResume }: Props) {
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<ShoppingItem | null>(null);
@@ -127,6 +128,10 @@ export default function FixedTab({ items, weekStart, onSave, onDelete, onReorder
                             {c.label} · {it.qty}
                             {it.duration_days && ` · dura ${it.duration_days} dias`}
                           </p>
+                          {it.paused && <p className="text-[11px] text-sky-300/90">Pausado · não é sugerido na lista</p>}
+                          {!it.paused && it.snoozed_until && it.snoozed_until > weekStart && (
+                            <p className="text-[11px] text-amber-300/90">Pulado · volta na lista em {shortDate(it.snoozed_until)}</p>
+                          )}
                           {!it.duration_days && (
                             <p className="text-[11px] text-indigo-300/80">
                               {it.last_bought_at
@@ -144,6 +149,10 @@ export default function FixedTab({ items, weekStart, onSave, onDelete, onReorder
                           })()}
                         </div>
                         <span className="text-xs text-white/45">{formatCurrency(it.estimated_price)}</span>
+                        {(it.paused || (it.snoozed_until && it.snoozed_until > weekStart)) && (
+                          <button onClick={() => onResume(it.id)} aria-label="Retomar" title="Voltar a sugerir este item"
+                            className="px-2 py-1.5 rounded-lg glass-btn text-[11px] flex items-center gap-1"><Play size={12} /> Retomar</button>
+                        )}
                         <button onClick={() => setEditing(it)} aria-label="Editar"
                           className="p-1.5 rounded-lg hover:bg-white/10 text-white/40 hover:text-white"><Pencil size={14} /></button>
                         <button onClick={() => setDeleting(it)} aria-label="Apagar"

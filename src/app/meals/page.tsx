@@ -97,7 +97,7 @@ export default function MealsPage() {
     // Despensa (Compras): falha aqui não derruba o cardápio, só deixa a despensa vazia
     const [fixedRes, listRes] = await Promise.all([
       supabase.from("shopping_items")
-        .select("id, name, qty, category, estimated_price, duration_days, last_bought_at")
+        .select("id, name, qty, category, estimated_price, duration_days, last_bought_at, paused, snoozed_until")
         .eq("user_id", user.id).in("category", FOOD_CATEGORIES)
         .order("position", { ascending: true, nullsFirst: false }).order("created_at"),
       supabase.from("shopping_lists").select("id, status").eq("user_id", user.id).eq("week_start", weekStart)
@@ -112,18 +112,20 @@ export default function MealsPage() {
     }
     const foodOnList = listItems.filter((i) => FOOD_CATEGORIES.includes(i.category));
     const onList = new Set(foodOnList.map((i) => i.item_id).filter(Boolean));
-    const lasts = (f: PantryFixed) => !stockStatus(f, weekStart).due;
-    setFixedFood(fixed);
+    // pausado não entra na conta; pulado ("ainda tenho") conta como em casa
+    const active = fixed.filter((f) => !f.paused);
+    const lasts = (f: PantryFixed) => !stockStatus(f, weekStart).due || (!!f.snoozed_until && f.snoozed_until > weekStart);
+    setFixedFood(active);
     setListInfo(listRes.data
       ? { id: listRes.data.id, status: listRes.data.status as "open" | "done", names: listItems.map((i) => i.name), count: listItems.length }
       : null);
     setPantry({
       have: [
-        ...fixed.filter((f) => !onList.has(f.id) && lasts(f)).map((f) => f.name),
+        ...active.filter((f) => !onList.has(f.id) && lasts(f)).map((f) => f.name),
         ...foodOnList.filter((i) => i.checked).map((i) => i.name),
       ],
       listed: foodOnList.filter((i) => !i.checked).map((i) => i.name),
-      out: fixed.filter((f) => !onList.has(f.id) && !lasts(f)).map((f) => f.name),
+      out: active.filter((f) => !onList.has(f.id) && !lasts(f)).map((f) => f.name),
     });
     setLoading(false);
   }, [weekStart]);
