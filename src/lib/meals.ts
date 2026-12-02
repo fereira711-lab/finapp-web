@@ -36,6 +36,50 @@ export function todayIndex(date: Date = new Date()) {
   return (date.getDay() + 6) % 7;
 }
 
+/** Categorias de Compras que são comida (higiene e limpeza ficam de fora da despensa). */
+export const FOOD_CATEGORIES = ["hortifruti", "carnes", "mercearia", "bebidas"];
+
+/** Item fixo de Compras, só com o que o Cardápio precisa. */
+export interface PantryFixed {
+  id: string;
+  name: string;
+  qty: string;
+  category: string;
+  estimated_price: number;
+  duration_days: number | null;
+  last_bought_at: string | null;
+}
+
+/** Lista de Compras da semana aberta na tela. */
+export interface ListInfo {
+  id: string;
+  status: "open" | "done";
+  /** nomes de todos os itens já na lista (para não duplicar) */
+  names: string[];
+  count: number;
+}
+
+/** O que a despensa diz, em nomes de itens. */
+export interface Pantry {
+  /** em estoque (ainda dura) ou já comprado nesta semana */
+  have: string[];
+  /** na lista de Compras da semana, ainda não comprado */
+  listed: string[];
+  /** acabou ou sem registro de estoque, e fora da lista */
+  out: string[];
+}
+
+/** Ingrediente que o cardápio usa e que não está em casa nem na lista. */
+export interface MissingItem {
+  name: string;
+  category: string;
+}
+
+/** Compara nomes sem acento, caixa ou espaços extras. */
+export function normName(s: string) {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
 export interface SuggestedDay {
   cafe: string;
   almoco: string;
