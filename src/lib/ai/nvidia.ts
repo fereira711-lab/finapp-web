@@ -15,12 +15,14 @@ export interface ChatMessage {
 
 // O catalogo gratuito muda e modelos saem do ar sem aviso (HTTP 410/404).
 // Tentamos em ordem; NVIDIA_MODEL (aceita varios, separados por virgula) tem prioridade.
-// Ordem medida em 17/10/2026 na conta do dono: gpt-oss-20b ~3-8 s; gemma-4-31b ~20-40 s (reserva).
-// mistral-large, gemma-3-12b, mistral-7b, mistral-nemo e nemotron-nano aparecem em /v1/models mas dao 404.
+// Ordem medida em 02/12/2026 na conta do dono (os de 17/10 foram aposentados: gpt-oss-20b e gemma-4-31b dao 410):
+// nemotron-3.5-bolt ~0,5-6 s e devolve o JSON completo; nano-omni e lightning sao de raciocinio (~3 s em
+// respostas curtas, mas estouram os tokens em respostas longas); gemma-3, glm, kimi e minimax dao 404 ou
+// nao respondem em 40 s. O catalogo muda sem aviso: se a IA falhar, veja os logs da Vercel e refaca a medicao.
 const DEFAULT_MODELS = [
-  "openai/gpt-oss-20b",
-  "google/gemma-4-31b-it",
-  "z-ai/glm-5.3-flash",
+  "nvidia/nemotron-3.5-bolt-e4b",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
 ];
 let lastGoodModel: string | null = null;
 

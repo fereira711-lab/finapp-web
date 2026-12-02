@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
           content: `Rotina: ${notes || "não informada"}\nItens que costumo comprar: ${bought}`,
         },
       ],
-      // gpt-oss "pensa" antes de responder: precisa de folga de tokens
+      // o cardápio de 7 dias é uma resposta longa: dá folga de tokens e de tempo por modelo
       { maxTokens: 1500, temperature: 0.4, timeoutMs: 25000 },
     );
 
@@ -54,6 +54,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "IA não configurada (falta NVIDIA_API_KEY)." }, { status: 503 });
     }
     console.error("meals/suggest error:", err);
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("chave recusada")) {
+      return NextResponse.json({ error: "A NVIDIA recusou a chave (confira NVIDIA_API_KEY na Vercel)." }, { status: 502 });
+    }
+    if (msg.startsWith("Nenhum modelo da NVIDIA")) {
+      return NextResponse.json({ error: "Nenhum modelo da NVIDIA respondeu agora. Tente de novo em instantes." }, { status: 503 });
+    }
     return NextResponse.json({ error: "Erro ao consultar a IA." }, { status: 500 });
   }
 }
