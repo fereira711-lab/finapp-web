@@ -27,6 +27,9 @@ export async function POST(req: NextRequest) {
             "com exatamente 7 itens, de segunda a domingo. Cada campo é uma frase curta em português (até 90 caracteres). " +
             "Respeite a rotina descrita e use de preferência o que a pessoa já compra. Proteína em toda refeição principal. " +
             "Varie a proteína no fim de semana (ovos, sardinha ou atum) em vez de repetir só o frango. " +
+            "Varie o café da manhã e o lanche entre os dias (ex.: ovos mexidos, tapioca, aveia, banana, iogurte, queijo, pasta de amendoim); " +
+            "não repita o mesmo café ou lanche em mais de 2 dias. Prefira água ou café sem açúcar a suco ou refrigerante. " +
+            "O jantar segue a mesma base do almoço (arroz, feijão, proteína e salada), se a rotina disser que é assim. " +
             "Não conte calorias e não dê aconselhamento médico.",
         },
         {

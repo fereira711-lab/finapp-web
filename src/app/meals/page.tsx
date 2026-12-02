@@ -251,14 +251,18 @@ export default function MealsPage() {
                     return (
                       <label key={s.key} className="flex items-center gap-2">
                         <span className="w-14 shrink-0 text-[11px] text-white/45">{s.label}</span>
-                        <input
+                        <textarea
+                          rows={1}
                           value={meals[k] ?? ""}
                           maxLength={MAX_MEAL_LEN}
                           disabled={missingTable}
-                          onChange={(e) => setMeals((prev) => ({ ...prev, [k]: e.target.value }))}
+                          // cresce com o texto, para frases longas não ficarem cortadas
+                          ref={(el) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }}
+                          onChange={(e) => setMeals((prev) => ({ ...prev, [k]: e.target.value.replace(/\n/g, " ") }))}
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
                           onBlur={(e) => persist(day, s.key, e.target.value)}
                           placeholder="—"
-                          className="glass-input flex-1 min-w-0 px-3 py-1.5 text-sm"
+                          className="glass-input flex-1 min-w-0 px-3 py-1.5 text-sm resize-none overflow-hidden"
                         />
                       </label>
                     );
