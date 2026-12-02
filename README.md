@@ -45,6 +45,7 @@ Centralizar saldo, transacoes, agenda financeira, cartoes, metas, relatorios, co
 - `src/app/api/auth/callback/route.ts`
 - `src/app/api/notifications/check/route.ts`
 - `src/app/api/shopping/suggest-duration/route.ts` (sessao; so le; chama a IA da NVIDIA)
+- `src/app/api/shopping/learn/route.ts` (sessao; so le; sugere duracao dos itens pelo historico de recompra; chama a IA da NVIDIA)
 - `src/app/api/quick-entry/parse/route.ts` (sessao; so interpreta a frase e devolve rascunho, nao grava; chama a IA da NVIDIA)
 
 ## Como rodar
@@ -64,19 +65,22 @@ Variaveis identificadas hoje:
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `ANTHROPIC_API_KEY` (reserva)
 - `NVIDIA_API_KEY` e `NVIDIA_MODEL` (IA principal; `NVIDIA_MODEL` aceita varios modelos separados por virgula; ver `src/lib/ai/nvidia.ts`)
+- `NVIDIA_API_BASE_URL` (opcional; padrao `https://integrate.api.nvidia.com/v1`)
 
 Leitura operacional atual das rotas sensiveis:
 
 - `ai-chat`: usa a NVIDIA quando ha `NVIDIA_API_KEY` e cai para a Anthropic (`ANTHROPIC_API_KEY`) se a NVIDIA falhar; exige usuario autenticado e consulta dados financeiros via Supabase no servidor;
 - `notifications/check`: exige usuario autenticado e consulta contas a pagar via sessao server-side;
-- `auth/callback`: troca o `code` por sessao Supabase no servidor.
+- `auth/callback`: troca o `code` por sessao Supabase no servidor;
+- `quick-entry/parse`, `shopping/suggest-duration` e `shopping/learn`: exigem sessao, so leem e nao gravam no Supabase;
+- nenhuma rota de `src/app/api/` grava no Supabase hoje.
 
 Camada Supabase atual:
 
 - `src/lib/supabase/client.ts`: cliente browser com chaves publicas;
 - `src/lib/supabase/server.ts`: cliente server-side com cookies de sessao e chave anonima publica;
 - `src/lib/supabase/middleware.ts`: atualiza sessao e protege rotas privadas;
-- `SUPABASE_SERVICE_ROLE_KEY` permanece disponivel apenas para usos server-side controlados.
+- `SUPABASE_SERVICE_ROLE_KEY` nao e usada por nenhum codigo em `src/` hoje; so deve ser usada em fluxos server-to-server controlados.
 
 ## Modulos descontinuados
 

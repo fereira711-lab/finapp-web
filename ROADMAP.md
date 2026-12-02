@@ -83,6 +83,7 @@ Consolidar o `finapp-web` como aplicacao financeira pessoal com boa base documen
 - manter a lista real de endpoints `src/app/api/` e de integracoes `src/lib/supabase/` coerente com README e AGENTS
 - manter documentado quais rotas exigem sessao, quais usam segredo server-side e quais escrevem no Supabase
 - manter claro que `SUPABASE_SERVICE_ROLE_KEY` fica restrita aos fluxos server-to-server, sem contaminar rotas autenticadas por sessao
+- decidir se `SUPABASE_SERVICE_ROLE_KEY` continua no `.env.example`: nenhum codigo em `src/` a usa hoje
 - conferir no painel da Vercel se `NVIDIA_API_KEY` e/ou `ANTHROPIC_API_KEY` existem em producao (sem nenhuma das duas a IA falha)
 - conferir se a migration `011_allow_multiple_shopping_lists_per_week.sql` esta aplicada no Supabase antes de depender de varias listas de compras por semana
 - `.env.local.txt` continua no disco (ignorado pelo Git); apagar ou renomear fica com o dono
