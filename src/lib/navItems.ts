@@ -1,6 +1,6 @@
 import {
   Home, ArrowLeftRight, Receipt, CreditCard, Bot, User, BarChart3, Target, Tag, Tags,
-  ShoppingCart, ClipboardCheck, type LucideIcon,
+  ShoppingCart, ClipboardCheck, UtensilsCrossed, type LucideIcon,
 } from "lucide-react";
 
 export interface NavItem {
@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/categories", label: "Categorias", short: "Categorias", icon: Tags },
   { href: "/shopping", label: "Compras", short: "Compras", icon: ShoppingCart },
   { href: "/chores", label: "Casa", short: "Casa", icon: ClipboardCheck },
+  { href: "/meals", label: "Cardápio", short: "Cardápio", icon: UtensilsCrossed },
   { href: "/goals", label: "Metas", short: "Metas", icon: Target },
   { href: "/ai", label: "IA Financeira", short: "IA", icon: Bot },
   { href: "/profile", label: "Perfil", short: "Perfil", icon: User },
@@ -29,7 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** Ordem padrão do celular (sem ordem personalizada): as 4 primeiras ficam na barra. */
 export const MOBILE_DEFAULT_ORDER = [
-  "/", "/bills", "/credit-cards", "/transactions", "/shopping", "/chores",
+  "/", "/bills", "/credit-cards", "/transactions", "/shopping", "/chores", "/meals",
   "/goals", "/category-rules", "/categories", "/reports", "/ai", "/profile",
 ];
 

@@ -28,6 +28,7 @@ Este projeto e um app financeiro pessoal em Next.js com Supabase e assistencia p
 - `src/app/api/notifications/check/route.ts`
 - `src/app/api/shopping/suggest-duration/route.ts`
 - `src/app/api/quick-entry/parse/route.ts`
+- `src/app/api/meals/suggest/route.ts`
 - `src/lib/supabase/client.ts`
 - `src/lib/supabase/middleware.ts`
 - `src/lib/supabase/server.ts`
@@ -38,6 +39,7 @@ Este projeto e um app financeiro pessoal em Next.js com Supabase e assistencia p
 - `src/app/api/notifications/check/route.ts`: rota autenticada de leitura financeira server-side;
 - `src/app/api/shopping/suggest-duration/route.ts`: rota com sessao; so le; chama a IA da NVIDIA;
 - `src/app/api/quick-entry/parse/route.ts`: rota com sessao; so interpreta a frase e devolve rascunho, nao grava; chama a IA da NVIDIA;
+- `src/app/api/meals/suggest/route.ts`: rota com sessao; so le os itens fixos de Compras e devolve rascunho de cardapio, nao grava; chama a IA da NVIDIA;
 - `src/app/api/auth/callback/route.ts`: rota de autenticacao e sessao;
 - `src/lib/supabase/server.ts`: ponto critico para acesso server-side ao Supabase com sessao por cookies;
 - `src/lib/supabase/middleware.ts`: ponto critico para protecao de rotas privadas e refresh de sessao.
