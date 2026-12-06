@@ -15,14 +15,16 @@ import { ListSkeleton } from "@/components/Skeleton";
 import WeekTab from "@/components/shopping/WeekTab";
 import FixedTab from "@/components/shopping/FixedTab";
 import HistoryTab from "@/components/shopping/HistoryTab";
+import LaterTab from "@/components/shopping/LaterTab";
 import { useStockAlerts, daysLeftLabel } from "@/lib/useStockAlerts";
 import VoiceEntryModal from "@/components/dashboard/VoiceEntryModal";
 import { AlertTriangle, ShoppingCart, ChevronLeft, ChevronRight, Mic } from "lucide-react";
 
-type Tab = "semana" | "fixos" | "hist";
+type Tab = "semana" | "fixos" | "depois" | "hist";
 const TABS: { key: Tab; label: string }[] = [
   { key: "semana", label: "Semana" },
   { key: "fixos", label: "Itens fixos" },
+  { key: "depois", label: "Depois" },
   { key: "hist", label: "Histórico" },
 ];
 
@@ -620,6 +622,9 @@ export default function ShoppingPage() {
           {tab === "fixos" && (
             <FixedTab items={fixed} weekStart={weekStart} onSave={saveFixed} onDelete={deleteFixed}
               onReorder={reorderFixed} onApplyDurations={applyDurations} onResume={resumeFixed} />
+          )}
+          {tab === "depois" && (
+            <LaterTab canSendToWeek={!!list && list.status === "open"} onSendToWeek={addAvulso} />
           )}
           {tab === "hist" && <HistoryTab history={history} monthCats={monthCats} />}
 
