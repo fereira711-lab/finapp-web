@@ -7,8 +7,9 @@ import { categoryKey } from "@/lib/useCategories";
 import {
   DEFAULT_BUDGET, SKIP_PATTERN_DAYS, SKIP_PATTERN_MIN, addDays, daysBetween, durationAfterSkips, isSuppressed,
   mondayOf, shopCat, shortDate, stockStatus, todayStr,
-  type NewListItem, type ShoppingItem, type ShoppingList, type ShoppingListItem,
+  type FinishPayment, type NewListItem, type ShoppingItem, type ShoppingList, type ShoppingListItem,
 } from "@/lib/shopping";
+import { computeBilling } from "@/lib/cardBilling";
 import AppShell from "@/components/AppShell";
 import { ListSkeleton } from "@/components/Skeleton";
 import WeekTab from "@/components/shopping/WeekTab";
@@ -35,10 +36,17 @@ export default function ShoppingPage() {
   const [history, setHistory] = useState<ShoppingList[]>([]);
   const [monthCats, setMonthCats] = useState<Record<string, number>>({});
   const [toast, setToast] = useState("");
+  const [cards, setCards] = useState<{ id: string; name: string; closing_day: number; due_day: number }[]>([]);
   const [showVoice, setShowVoice] = useState(false);
   const [voiceText, setVoiceText] = useState("");
   // pergunta de ajuste de duração, depois de pular o mesmo item "acabando" mais de uma vez
   const [adjust, setAdjust] = useState<{ itemId: string; name: string; from: number; to: number; skips: number } | null>(null);
+
+  // cartoes de credito: para escolher onde a compra da semana foi paga
+  useEffect(() => {
+    createClient().from("credit_cards").select("id, name, closing_day, due_day").order("name")
+      .then(({ data }) => setCards((data || []) as typeof cards));
+  }, []);
 
   // Atalho da Siri: /shopping?voz=frase abre o "Falar" ja interpretando a compra
   useEffect(() => {
@@ -306,7 +314,7 @@ export default function ShoppingPage() {
     await supabase.from("shopping_lists").update({ budget: v }).eq("id", list.id);
   }
 
-  async function finish() {
+  async function finish(pay: FinishPayment) {
     if (!list || list.status === "done") return;
     const supabase = createClient();
     const uid = await getUserId();
@@ -339,22 +347,49 @@ export default function ShoppingPage() {
       if (cErr) { showToast("Erro ao criar categorias: " + cErr.message); return; }
     }
 
-    const { data: txs, error } = await supabase.from("transactions").insert(
-      parts.map((p) => ({
-        user_id: uid,
-        description: `Compras da semana ${shortDate(list.week_start)} · ${p.label}`,
-        amount: -p.amount,
-        category: p.name,
-        date: todayStr(),
-        type: "expense",
-        status: "completed",
-      })),
-    ).select("id");
-    if (error || !txs || txs.length === 0) { showToast("Erro ao lançar despesa: " + (error?.message || "")); return; }
-    const tx = txs[0];
+    const card = pay.method === "card" ? cards.find((c) => c.id === pay.cardId) : null;
+    if (pay.method === "card" && !card) { showToast("Selecione o cartão"); return; }
+
+    let firstTxId: string | null = null;
+    if (card) {
+      // cartao de credito: entra na fatura (pelo fechamento do cartao) e vira conta a pagar no vencimento,
+      // igual ao Lancamento Rapido. Nao mexe no saldo da carteira.
+      const date = todayStr();
+      const period = computeBilling(date, card.closing_day, card.due_day);
+      const { error: cardErr } = await supabase.from("card_transactions").insert(
+        parts.map((p) => ({
+          user_id: uid, card_id: card.id,
+          description: `Compras da semana ${shortDate(list.week_start)} · ${p.label}`,
+          amount: p.amount, date, bill_date: period.billDate,
+          installments: 1, installment_current: 1, category: p.name,
+        })),
+      );
+      if (cardErr) { showToast("Erro ao lançar no cartão: " + cardErr.message); return; }
+      await supabase.from("bills").insert(
+        parts.map((p) => ({
+          user_id: uid, description: `${card.name} - Compras da semana ${shortDate(list.week_start)} · ${p.label}`,
+          amount: p.amount, due_date: period.dueDate, type: "payable" as const, status: "pending" as const,
+          recurrent: false, recurrence_day: null, notes: `card:${card.id}`,
+        })),
+      );
+    } else {
+      const { data: txs, error } = await supabase.from("transactions").insert(
+        parts.map((p) => ({
+          user_id: uid,
+          description: `Compras da semana ${shortDate(list.week_start)} · ${p.label}`,
+          amount: -p.amount,
+          category: p.name,
+          date: todayStr(),
+          type: "expense",
+          status: "completed",
+        })),
+      ).select("id");
+      if (error || !txs || txs.length === 0) { showToast("Erro ao lançar despesa: " + (error?.message || "")); return; }
+      firstTxId = txs[0].id;
+    }
 
     await supabase.from("shopping_lists").update({
-      status: "done", total, transaction_id: tx.id, finished_at: new Date().toISOString(),
+      status: "done", total, transaction_id: firstTxId, finished_at: new Date().toISOString(),
     }).eq("id", list.id);
 
     // registra a data da compra dos itens fixos (base do alerta "esta acabando") e
@@ -389,15 +424,21 @@ export default function ShoppingPage() {
     );
 
     let walletOk = true;
-    try { await updateWalletBalance(supabase, uid, -total); } catch { walletOk = false; }
+    if (!card) {
+      try { await updateWalletBalance(supabase, uid, -total); } catch { walletOk = false; }
+    }
 
     window.dispatchEvent(new Event("finapp:data-changed"));
     const learnedMsg =
       (firstCalc > 0 ? ` · ${firstCalc} ${firstCalc === 1 ? "duração calculada" : "durações calculadas"} pela 2ª compra` : "") +
       (learned > 0 ? ` · ${learned} ${learned === 1 ? "duração ajustada" : "durações ajustadas"} pelo seu histórico` : "");
     window.dispatchEvent(new Event("finapp:stock-changed"));
-    const launched = parts.length === 1 ? "Despesa lançada" : `${parts.length} despesas lançadas (uma por categoria)`;
-    showToast((walletOk ? `${launched} em Transações ✓` : `${launched}, mas o saldo não foi atualizado`) + learnedMsg);
+    const launched = card
+      ? (parts.length === 1 ? "Compra lançada" : `${parts.length} compras lançadas (uma por categoria)`)
+      : (parts.length === 1 ? "Despesa lançada" : `${parts.length} despesas lançadas (uma por categoria)`);
+    showToast(card
+      ? `${launched} no ${card.name} ✓` + learnedMsg
+      : (walletOk ? `${launched} em Transações ✓` : `${launched}, mas o saldo não foi atualizado`) + learnedMsg);
     load();
   }
 
@@ -570,7 +611,7 @@ export default function ShoppingPage() {
               list={list} items={items} weekStart={weekStart} isCurrentWeek={isCurrentWeek}
               hasFixed={fixed.length > 0}
               onGenerate={generateList} onSaveItem={saveItem} onRemoveItem={removeItem}
-              onAddAvulso={addAvulso} onBudget={setBudget} onFinish={finish} onNewPurchase={newPurchase}
+              onAddAvulso={addAvulso} onBudget={setBudget} onFinish={finish} cards={cards} onNewPurchase={newPurchase}
               onSkipItem={skipItem} onPauseItem={pauseItem}
               inStock={fixed.filter((f) => f.duration_days && !isSuppressed(f, weekStart) && !items.some((i) => i.item_id === f.id))}
               weekStartForStock={weekStart} onAddFromStock={addFromStock}

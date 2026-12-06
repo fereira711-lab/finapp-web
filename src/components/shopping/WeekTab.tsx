@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/format";
 import {
   SHOP_CATEGORIES, parsePrice, priceToText, progressColors, shortDate, shopCat, stockStatus,
-  type NewListItem, type ShoppingItem, type ShoppingList, type ShoppingListItem,
+  type FinishPayment, type NewListItem, type ShoppingItem, type ShoppingList, type ShoppingListItem,
 } from "@/lib/shopping";
 import ItemFormModal from "./ItemFormModal";
 import { Check, MoreVertical, PauseCircle, Plus, SkipForward, Trash2, X } from "lucide-react";
@@ -22,7 +22,9 @@ interface Props {
   onSkipItem: (id: string) => void;
   onPauseItem: (id: string) => void;
   onBudget: (v: number) => void;
-  onFinish: () => Promise<void>;
+  onFinish: (pay: FinishPayment) => Promise<void>;
+  /** cartoes de credito do usuario, para escolher onde a compra foi paga */
+  cards: { id: string; name: string }[];
   onNewPurchase: () => Promise<void>;
   inStock: ShoppingItem[];
   weekStartForStock: string;
@@ -123,13 +125,15 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
 
 export default function WeekTab({
   list, items, weekStart, isCurrentWeek, hasFixed,
-  onGenerate, onSaveItem, onRemoveItem, onAddAvulso, onSkipItem, onPauseItem, onBudget, onFinish, onNewPurchase,
+  onGenerate, onSaveItem, onRemoveItem, onAddAvulso, onSkipItem, onPauseItem, onBudget, onFinish, cards, onNewPurchase,
   inStock, weekStartForStock, onAddFromStock,
 }: Props) {
   const [showAdd, setShowAdd] = useState(false);
   const [showBudget, setShowBudget] = useState(false);
   const [budgetText, setBudgetText] = useState("");
   const [showFinish, setShowFinish] = useState(false);
+  const [payMethod, setPayMethod] = useState<"cash" | "card">("cash");
+  const [payCardId, setPayCardId] = useState("");
   const [busy, setBusy] = useState(false);
 
   if (!list) {
@@ -327,7 +331,9 @@ export default function WeekTab({
           <div className="glass w-full max-w-sm p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-sm font-bold">Finalizar compra da semana</h2>
             <p className="text-xs text-white/50">
-              Será lançada <b className="text-white">1 despesa por categoria</b> em Transações:
+              {payMethod === "card"
+                ? <>Será lançada <b className="text-white">1 compra por categoria</b> na fatura do cartão:</>
+                : <>Será lançada <b className="text-white">1 despesa por categoria</b> em Transações:</>}
             </p>
             <p className="text-3xl font-bold">{formatCurrency(total)}</p>
             <p className="text-xs text-white/40">Seg {shortDate(weekStart)} · {done.length} itens</p>
@@ -340,6 +346,27 @@ export default function WeekTab({
                 </div>
               ))}
             </div>
+            <div className="space-y-2">
+              <label className="label-upper block">Como foi pago?</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setPayMethod("cash")}
+                  className={`py-2.5 text-sm rounded-xl ${payMethod === "cash" ? "glass-btn-active font-medium" : "glass-btn"}`}>
+                  Dinheiro / Pix
+                </button>
+                <button type="button" disabled={cards.length === 0}
+                  onClick={() => { setPayMethod("card"); if (!payCardId) setPayCardId(cards[0]?.id || ""); }}
+                  className={`py-2.5 text-sm rounded-xl disabled:opacity-40 ${payMethod === "card" ? "glass-btn-active font-medium" : "glass-btn"}`}>
+                  Cartão de crédito
+                </button>
+              </div>
+              {payMethod === "card" && (
+                <select value={payCardId || cards[0]?.id || ""} onChange={(e) => setPayCardId(e.target.value)}
+                  className="w-full glass-input px-3 py-3 text-base text-white">
+                  {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              )}
+              {cards.length === 0 && <p className="text-[11px] text-white/30">Nenhum cartão cadastrado: cadastre em Cartões para pagar com cartão.</p>}
+            </div>
             <p className="text-[11px] text-white/30">As categorias que ainda não existem em Categorias são criadas sozinhas.</p>
             <p className="text-xs text-white/40">
               {pending > 0 ? `${pending} item(ns) não comprado(s): os avulsos vão para a próxima lista, os fixos já entram toda semana.` : "Todos os itens foram comprados."}
@@ -347,8 +374,10 @@ export default function WeekTab({
             <div className="flex gap-3 pt-1">
               <button disabled={busy} onClick={() => setShowFinish(false)} className="glass-btn flex-1 py-2.5 text-sm">Cancelar</button>
               <button disabled={busy} className="glass-btn-active flex-1 py-2.5 text-sm font-medium disabled:opacity-50"
-                onClick={async () => { setBusy(true); await onFinish(); setBusy(false); setShowFinish(false); }}>
-                Lançar despesa
+                onClick={async () => { setBusy(true); 
+                  await onFinish(payMethod === "card" ? { method: "card", cardId: payCardId || cards[0]?.id || "" } : { method: "cash", cardId: null });
+                  setBusy(false); setShowFinish(false); }}>
+                {payMethod === "card" ? "Lançar no cartão" : "Lançar despesa"}
               </button>
             </div>
           </div>

@@ -178,3 +178,9 @@ export function parseDays(text: string): number | null {
   const n = parseInt(text, 10);
   return isNaN(n) || n < 1 || n > 365 ? null : n;
 }
+
+/** Como a compra da semana foi paga ao finalizar. */
+export interface FinishPayment {
+  method: "cash" | "card";
+  cardId: string | null;
+}
