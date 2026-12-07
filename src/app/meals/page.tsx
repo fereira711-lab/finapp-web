@@ -107,7 +107,7 @@ export default function MealsPage() {
     let listItems: { item_id: string | null; name: string; category: string; checked: boolean }[] = [];
     if (listRes.data) {
       const { data: li } = await supabase.from("shopping_list_items").select("item_id, name, category, checked")
-        .eq("list_id", listRes.data.id);
+        .eq("list_id", listRes.data.id).is("skip_until", null);
       listItems = li || [];
     }
     const foodOnList = listItems.filter((i) => FOOD_CATEGORIES.includes(i.category));

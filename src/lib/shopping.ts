@@ -38,6 +38,8 @@ export interface ShoppingListItem {
   checked: boolean;
   position: number | null;
   hint: string | null;
+  /** avulso pulado: escondido da lista ate esta segunda (migracao 018) */
+  skip_until?: string | null;
 }
 
 export interface NewListItem {

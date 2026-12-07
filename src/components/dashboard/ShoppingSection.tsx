@@ -33,7 +33,7 @@ export default function ShoppingSection() {
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (!list) { setWeek(null); return; }
       const { data: items } = await supabase.from("shopping_list_items")
-        .select("checked, price, estimated_price").eq("list_id", list.id);
+        .select("checked, price, estimated_price").eq("list_id", list.id).is("skip_until", null);
       const rows = items || [];
       setWeek({
         budget: Number(list.budget),

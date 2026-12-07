@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     let openList: ParseContext["openList"] = null;
     if (listRes.data && listRes.data.status === "open") {
       const { data: items } = await supabase.from("shopping_list_items").select("id, name")
-        .eq("list_id", listRes.data.id).eq("checked", false);
+        .eq("list_id", listRes.data.id).eq("checked", false).is("skip_until", null);
       openList = { id: listRes.data.id as string, items: (items || []).map((i) => ({ id: i.id as string, name: i.name as string })) };
     }
 

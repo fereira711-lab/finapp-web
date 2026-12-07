@@ -104,7 +104,7 @@ export default function ShoppingPage() {
         : Promise.resolve({ data: [] as { category: string; price: number | null }[] }),
     ]);
 
-    setItems(((curItemsRes.data || []) as ShoppingListItem[]).map((i) => ({
+    setItems(((curItemsRes.data || []) as ShoppingListItem[]).filter((i) => !i.skip_until).map((i) => ({
       ...i, estimated_price: Number(i.estimated_price), price: i.price == null ? null : Number(i.price),
     })));
     const cats: Record<string, number> = {};
@@ -145,11 +145,13 @@ export default function ShoppingPage() {
     if (error || !created) { showToast("Não foi possível criar a lista"); return; }
 
     // avulsos nao comprados da lista anterior vao junto
-    let carried: { name: string; qty: string; category: string; estimated_price: number }[] = [];
+    let carried: { name: string; qty: string; category: string; estimated_price: number; skipped: boolean }[] = [];
     if (last) {
-      const { data: pend } = await supabase.from("shopping_list_items").select("name, qty, category, estimated_price")
+      const { data: pend } = await supabase.from("shopping_list_items").select("name, qty, category, estimated_price, skip_until")
         .eq("list_id", last.id).eq("checked", false).is("item_id", null);
-      carried = (pend || []).map((p) => ({ ...p, estimated_price: Number(p.estimated_price) }));
+      carried = (pend || []).map(({ skip_until, ...p }) => ({
+        ...p, estimated_price: Number(p.estimated_price), skipped: !!skip_until,
+      }));
     }
 
     // itens com duracao so entram se acabam antes da proxima compra
@@ -163,7 +165,9 @@ export default function ShoppingPage() {
           estimated_price: f.estimated_price, hint: st.hint,
         }];
       }),
-      ...carried.map((c) => ({ item_id: null, hint: "Sobrou da semana passada", ...c })),
+      ...carried.map(({ skipped, ...c }) => ({
+        item_id: null, hint: skipped ? "Pulado da semana passada" : "Sobrou da semana passada", ...c,
+      })),
     ].map((r, i) => ({ ...r, list_id: created.id, user_id: uid, position: i }));
 
     if (rows.length > 0) await supabase.from("shopping_list_items").insert(rows);
@@ -207,7 +211,32 @@ export default function ShoppingPage() {
   // se o mesmo item "acabando" for pulado de novo (padrão), pergunta antes de ajustar.
   async function skipItem(id: string) {
     const it = items.find((i) => i.id === id);
-    if (!it?.item_id) return;
+    if (!it) return;
+    if (!it.item_id) {
+      // item avulso (nao e fixo): some desta semana e volta na proxima
+      const sb = createClient();
+      const uidA = await getUserId();
+      if (!uidA) return;
+      const nextWeek = addDays(weekStart, 7);
+      // se a lista da proxima semana ja existe, o item vai direto para ela; senao fica escondido
+      // aqui e e levado junto quando a proxima lista for gerada
+      const { data: nextList } = await sb.from("shopping_lists").select("id")
+        .eq("user_id", uidA).eq("week_start", nextWeek).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      let err: { message: string } | null = null;
+      if (nextList) {
+        ({ error: err } = await sb.from("shopping_list_items").insert({
+          list_id: nextList.id, user_id: uidA, item_id: null, name: it.name, qty: it.qty, category: it.category,
+          estimated_price: it.estimated_price, hint: "Pulado da semana passada", position: 999,
+        }));
+        if (!err) await sb.from("shopping_list_items").delete().eq("id", id);
+      } else {
+        ({ error: err } = await sb.from("shopping_list_items").update({ skip_until: nextWeek }).eq("id", id));
+      }
+      if (err) { showToast("Não foi possível pular o item (falta aplicar a migração 018 no Supabase)"); return; }
+      setItems((prev) => prev.filter((i) => i.id !== id));
+      showToast(`${it.name} volta na próxima semana`);
+      return;
+    }
     const f = fixed.find((x) => x.id === it.item_id);
     const uid = await getUserId();
     if (!uid) return;

@@ -95,17 +95,19 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
           {menu && (
             <>
               <div className="absolute right-0 top-full mt-1 z-40 glass w-60 p-1.5 space-y-0.5" style={{ background: "rgba(22,33,62,.97)" }}>
-                {/* Só itens fixos ainda não comprados podem ser pulados ou pausados */}
-                {item.item_id && !item.checked && (
+                {/* Item ainda não comprado: pode pular (volta na próxima semana); só o fixo pode ser pausado */}
+                {!item.checked && (
                   <>
                     <button type="button" onClick={() => { setMenu(false); onSkip(item.id); }}
                       className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left hover:bg-white/10">
                       <SkipForward size={14} className="shrink-0 text-amber-300" /> Pular · volta na próxima semana
                     </button>
-                    <button type="button" onClick={() => { setMenu(false); onPause(item.id); }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left hover:bg-white/10">
-                      <PauseCircle size={14} className="shrink-0 text-sky-300" /> Pausar · não sugerir mais
-                    </button>
+                    {item.item_id && (
+                      <button type="button" onClick={() => { setMenu(false); onPause(item.id); }}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left hover:bg-white/10">
+                        <PauseCircle size={14} className="shrink-0 text-sky-300" /> Pausar · não sugerir mais
+                      </button>
+                    )}
                   </>
                 )}
                 <button type="button" onClick={() => { setMenu(false); onRemove(item.id); }}
