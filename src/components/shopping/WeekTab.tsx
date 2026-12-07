@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { formatCurrency } from "@/lib/format";
 import {
   SHOP_CATEGORIES, parsePrice, priceToText, progressColors, shortDate, shopCat, stockStatus,
@@ -38,18 +39,43 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
 }) {
   const [text, setText] = useState(priceToText(item.price));
   const [menu, setMenu] = useState(false);
+  // posicao do menu (fixed, fora do card): dentro do card ele ficava escondido atras do card de baixo
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setText(priceToText(item.price)); }, [item.price]);
 
-  // fecha o menu ao tocar fora (não dá para usar uma camada "fixed": o glass-card tem backdrop-filter)
+  // fecha o menu ao tocar fora, ao rolar ou girar a tela
   useEffect(() => {
     if (!menu) return;
     const close = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false);
+      const t = e.target as Node;
+      if (menuRef.current?.contains(t) || popRef.current?.contains(t)) return;
+      setMenu(false);
     };
+    const hide = () => setMenu(false);
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
   }, [menu]);
+
+  function toggleMenu() {
+    if (menu) { setMenu(false); return; }
+    const r = menuRef.current?.getBoundingClientRect();
+    if (r) {
+      const right = Math.max(window.innerWidth - r.right, 8);
+      // sem espaco embaixo (barra de total e menu inferior ocupam ~180px): abre para cima
+      setPos(r.bottom + 170 > window.innerHeight - 180
+        ? { bottom: window.innerHeight - r.top + 4, right }
+        : { top: r.bottom + 4, right });
+    }
+    setMenu(true);
+  }
 
   function toggle() {
     if (locked) return;
@@ -90,11 +116,12 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
       {/* Um único menu: no celular três ícones apertavam o nome do item */}
       {!locked && (
         <div ref={menuRef} className="relative shrink-0">
-          <button type="button" onClick={() => setMenu((v) => !v)} aria-label="Mais ações"
+          <button type="button" onClick={toggleMenu} aria-label="Mais ações"
             className="p-1.5 text-white/40 hover:text-white"><MoreVertical size={16} /></button>
-          {menu && (
+          {menu && pos && createPortal(
             <>
-              <div className="absolute right-0 top-full mt-1 z-40 glass w-60 p-1.5 space-y-0.5" style={{ background: "rgba(22,33,62,.97)" }}>
+              <div ref={popRef} className="fixed z-[80] glass w-60 p-1.5 space-y-0.5"
+                style={{ background: "rgba(22,33,62,.97)", top: pos.top, bottom: pos.bottom, right: pos.right }}>
                 {/* Item ainda não comprado: pode pular (volta na próxima semana); só o fixo pode ser pausado */}
                 {!item.checked && (
                   <>
@@ -115,7 +142,8 @@ function Row({ item, locked, onSave, onRemove, onSkip, onPause }: {
                   <Trash2 size={14} className="shrink-0" /> Remover só desta lista
                 </button>
               </div>
-            </>
+            </>,
+            document.body,
           )}
         </div>
       )}
