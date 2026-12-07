@@ -372,6 +372,12 @@ export default function BillsPage() {
     regular.sort((a, b) => compareItems(a.status, a.due_date, b.status, b.due_date));
 
     const cardGroupList = Object.values(cardMap);
+    // Status da fatura = status das contas dentro dela (nao o status gravado no cartao, que fica
+    // "paga" depois de liquidar a fatura anterior e nao voltava para pendente com novos lancamentos)
+    for (const g of cardGroupList) {
+      g.status = g.bills.some((b) => b.status === "overdue") ? "overdue"
+        : g.bills.some((b) => b.status === "pending") ? "pending" : "paid";
+    }
     cardGroupList.sort((a, b) => compareItems(a.status, a.dueDate, b.status, b.dueDate));
 
     // Mesclar em uma única lista ordenada
